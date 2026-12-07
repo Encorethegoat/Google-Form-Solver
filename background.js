@@ -90,14 +90,12 @@ async function callGeminiWithFallback(apiKey, preferredModel, prompt) {
   let lastError = null;
 
   for (const modelName of modelsToTry) {
-    // Up to 2 attempts per model (initial + 1 quick retry on 503/429)
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const text = await callSingleGeminiModel(apiKey, modelName, prompt);
         return { rawText: text, usedModel: modelName };
       } catch (err) {
         lastError = err;
-        // Stop immediately on auth / bad API key errors
         if (err.status === 400 || err.status === 401 || err.status === 403) {
           const msg = (err.message || "").toLowerCase();
           if (msg.includes("api key") || msg.includes("permission")) {
@@ -109,10 +107,8 @@ async function callGeminiWithFallback(apiKey, preferredModel, prompt) {
             await sleep(900);
             continue;
           }
-          // Move on to next fallback model
           break;
         }
-        // If model not found (404) or deprecated, try next fallback model
         if (err.status === 404 || (err.message || "").toLowerCase().includes("no longer available")) {
           break;
         }

@@ -2,81 +2,101 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>QuickForm AI v3.2</title>
+  <title>QuickForm AI v3.3</title>
   <style>
     * { box-sizing: border-box; }
     body {
-      width: 330px;
+      width: 340px;
       margin: 0;
-      padding: 14px;
-      font-family: "Courier New", Courier, monospace;
-      background: #FFFDF5;
-      color: #111111;
+      padding: 12px;
+      font-family: "Roboto", "Segoe UI", Arial, sans-serif;
+      background: #F0EBF8;
+      color: #202124;
     }
 
-    .header {
+    /* Classic Google Forms Header Card with top purple strip */
+    .header-card {
+      background: #FFFFFF;
+      border: 1px solid #DADCE0;
+      border-top: 10px solid #673AB7;
+      border-radius: 8px;
+      padding: 14px 16px;
+      margin-bottom: 10px;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      background: #C084FC;
-      border: 2.5px solid #111111;
-      box-shadow: 4px 4px 0px #111111;
-      padding: 10px 12px;
-      margin-bottom: 14px;
+    }
+    .title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .form-icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 4px;
+      background: #673AB7;
+      color: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      font-weight: 700;
     }
     h3 {
       margin: 0;
-      font-size: 16px;
-      font-weight: 900;
-      letter-spacing: 0.5px;
-      color: #111111;
+      font-size: 17px;
+      font-weight: 500;
+      color: #202124;
+      letter-spacing: -0.2px;
     }
     .badge {
-      font-size: 10px;
-      padding: 3px 7px;
-      background: #FFE500;
-      color: #111111;
-      border: 2px solid #111111;
-      font-weight: 900;
+      font-size: 11px;
+      padding: 3px 8px;
+      background: #EDE7F6;
+      color: #673AB7;
+      border-radius: 12px;
+      font-weight: 600;
     }
 
+    /* Question-style White Card */
     .card {
       background: #FFFFFF;
-      border: 2.5px solid #111111;
-      box-shadow: 4px 4px 0px #111111;
-      padding: 12px;
-      margin-bottom: 12px;
+      border: 1px solid #DADCE0;
+      border-radius: 8px;
+      padding: 14px 16px;
+      margin-bottom: 10px;
     }
 
     label {
       display: block;
-      font-size: 11px;
-      font-weight: 900;
-      margin-top: 9px;
-      margin-bottom: 3px;
-      color: #111111;
-      text-transform: uppercase;
+      font-size: 12px;
+      font-weight: 500;
+      margin-top: 12px;
+      margin-bottom: 5px;
+      color: #202124;
     }
     label:first-child { margin-top: 0; }
 
     input, select, textarea {
       width: 100%;
-      padding: 8px;
-      background: #FFFDF5;
-      border: 2px solid #111111;
-      color: #111111;
+      padding: 8px 10px;
+      background: #FFFFFF;
+      border: 1px solid #DADCE0;
+      border-radius: 4px;
+      color: #202124;
       font-family: inherit;
-      font-size: 12px;
-      font-weight: bold;
+      font-size: 13px;
       outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
     input:focus, select:focus, textarea:focus {
-      background: #FEF9C3;
-      box-shadow: 3px 3px 0px #111111;
+      border-color: #673AB7;
+      box-shadow: 0 0 0 1px #673AB7;
     }
     textarea {
       resize: vertical;
-      min-height: 52px;
+      min-height: 54px;
     }
 
     .key-row {
@@ -85,112 +105,148 @@
     }
     .key-row input { flex: 1; }
     .icon-btn {
-      width: 38px;
+      width: 36px;
       padding: 0;
-      background: #FF9F1C;
-      color: #111111;
-      border: 2px solid #111111;
-      font-weight: 900;
+      background: #F8F9FA;
+      color: #5F6368;
+      border: 1px solid #DADCE0;
+      border-radius: 4px;
       cursor: pointer;
       flex-shrink: 0;
+      font-size: 14px;
+      transition: background 0.15s ease;
     }
-    .icon-btn:active { transform: translate(1px, 1px); }
+    .icon-btn:hover {
+      background: #EDE7F6;
+      color: #673AB7;
+      border-color: #D1C4E9;
+    }
 
     .hidden { display: none; }
 
     .hint {
-      font-size: 10px;
-      color: #444;
-      margin-top: 4px;
-      font-weight: bold;
+      font-size: 11px;
+      color: #5F6368;
+      margin-top: 5px;
     }
 
     .actions {
       display: flex;
       flex-direction: column;
-      gap: 9px;
+      gap: 8px;
     }
     .row-actions {
       display: flex;
-      gap: 9px;
+      gap: 8px;
     }
     .row-actions button { flex: 1; }
 
     button.btn {
       width: 100%;
-      padding: 10px 8px;
+      padding: 10px 12px;
       font-family: inherit;
-      font-size: 12px;
-      font-weight: 900;
+      font-size: 13px;
+      font-weight: 500;
       cursor: pointer;
-      border: 2.5px solid #111111;
-      box-shadow: 3px 3px 0px #111111;
-      color: #111111;
-      transition: transform 0.07s ease, box-shadow 0.07s ease;
-    }
-    button.btn:hover:not(:disabled) {
-      transform: translate(-1px, -1px);
-      box-shadow: 4px 4px 0px #111111;
-    }
-    button.btn:active:not(:disabled) {
-      transform: translate(2px, 2px);
-      box-shadow: 1px 1px 0px #111111;
+      border-radius: 4px;
+      transition: background 0.15s ease, box-shadow 0.15s ease;
     }
     button.btn:disabled {
-      opacity: 0.55;
+      opacity: 0.6;
       cursor: not-allowed;
     }
 
-    #solveBtn { background: #22E58B; font-size: 13px; }
-    #copyBtn { background: #00E5FF; }
-    #saveBtn { background: #FF5E7E; color: #FFFFFF; }
+    /* Primary Google Forms Submit Purple */
+    #solveBtn {
+      background: #673AB7;
+      color: #FFFFFF;
+      border: none;
+      box-shadow: 0 1px 2px rgba(60, 64, 67, 0.3);
+    }
+    #solveBtn:hover:not(:disabled) {
+      background: #5E35B1;
+      box-shadow: 0 1px 3px rgba(60, 64, 67, 0.35);
+    }
+
+    /* Secondary Outlined Buttons */
+    #copyBtn {
+      background: #FFFFFF;
+      color: #673AB7;
+      border: 1px solid #DADCE0;
+    }
+    #copyBtn:hover:not(:disabled) {
+      background: #F6F1FC;
+      border-color: #D1C4E9;
+    }
+
+    #saveBtn {
+      background: #EDE7F6;
+      color: #5E35B1;
+      border: 1px solid #D1C4E9;
+    }
+    #saveBtn:hover:not(:disabled) {
+      background: #E1D5F5;
+    }
 
     #status {
       margin-top: 10px;
-      padding: 8px 10px;
-      font-size: 11px;
-      font-weight: 900;
-      border: 2px solid #111111;
-      background: #FFE500;
-      color: #111111;
+      padding: 9px 12px;
+      font-size: 12px;
+      font-weight: 500;
+      border-radius: 6px;
       display: none;
       word-break: break-word;
     }
     #status.show { display: block; }
-    #status.success { background: #22E58B; }
-    #status.error { background: #FF5E7E; color: #FFFFFF; }
-    #status.loading { background: #FFE500; }
+    #status.success {
+      background: #E6F4EA;
+      color: #137333;
+      border: 1px solid #CEEAD6;
+    }
+    #status.error {
+      background: #FCE8E6;
+      color: #C5221F;
+      border: 1px solid #FAD2CF;
+    }
+    #status.loading {
+      background: #EDE7F6;
+      color: #4A148C;
+      border: 1px solid #D1C4E9;
+    }
   </style>
 </head>
 <body>
-  <div class="header">
-    <h3>⚡ QUICKFORM AI</h3>
-    <span class="badge">v3.2</span>
+  <div class="header-card">
+    <div class="title-wrap">
+      <div class="form-icon">⚡</div>
+      <h3>QuickForm AI</h3>
+    </div>
+    <span class="badge">v3.3</span>
   </div>
 
   <div class="card">
-    <label for="provider">AI PROVIDER</label>
+    <label for="provider">AI Provider</label>
     <select id="provider">
-      <option value="gemini">Google Gemini (Auto-Fallback ON)</option>
-      <option value="groq">Groq (Super Fast / Free)</option>
+      <option value="gemini">Google Gemini (Auto-Fallback)</option>
+      <option value="groq">Groq (Fast / Free)</option>
       <option value="openai">OpenAI (ChatGPT)</option>
       <option value="openrouter">OpenRouter (All Models)</option>
       <option value="anthropic">Anthropic (Claude)</option>
-      <option value="custom">Custom (Any OpenAI-Compatible API)</option>
+      <option value="custom">Custom (OpenAI-Compatible)</option>
     </select>
 
     <div id="customUrlWrap" class="hidden">
-      <label for="customUrl">CUSTOM API ENDPOINT URL</label>
+      <label for="customUrl">Custom API Endpoint URL</label>
       <input id="customUrl" type="text" placeholder="https://api.deepseek.com/v1/chat/completions" />
     </div>
 
-    <label for="apiKey">API KEY</label>
+    <label for="apiKey">API Key</label>
     <div class="key-row">
       <input id="apiKey" type="password" placeholder="Paste any API key..." />
       <button id="toggleKey" class="icon-btn" title="Show/Hide Key">👁</button>
     </div>
 
-    <label for="model">MODEL NAME (EDITABLE)</label>
+    <label for="model">Model Name</label>
     <input id="model" type="text" list="modelSuggestions" placeholder="gemini-3.8-flash" />
     <datalist id="modelSuggestions">
       <option value="gemini-3.8-flash"></option>
@@ -204,15 +260,15 @@
     </datalist>
     <div id="fallbackHint" class="hint">Auto-switches Gemini models if one hits 503 high demand.</div>
 
-    <label for="context">YOUR DETAILS (OPTIONAL)</label>
+    <label for="context">Your Details (Optional)</label>
     <textarea id="context" placeholder="Name: ...&#10;Email: ...&#10;Roll/PRN: ..."></textarea>
   </div>
 
   <div class="actions">
-    <button id="solveBtn" class="btn">⚡ SOLVE &amp; FILL FORM</button>
+    <button id="solveBtn" class="btn">Solve &amp; Fill Form</button>
     <div class="row-actions">
-      <button id="copyBtn" class="btn">📋 COPY ALL Qs</button>
-      <button id="saveBtn" class="btn">💾 SAVE</button>
+      <button id="copyBtn" class="btn">Copy All Qs</button>
+      <button id="saveBtn" class="btn">Save Settings</button>
     </div>
   </div>
 
