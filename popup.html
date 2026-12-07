@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>QuickForm AI v3.2</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      width: 330px;
+      margin: 0;
+      padding: 14px;
+      font-family: "Courier New", Courier, monospace;
+      background: #FFFDF5;
+      color: #111111;
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #C084FC;
+      border: 2.5px solid #111111;
+      box-shadow: 4px 4px 0px #111111;
+      padding: 10px 12px;
+      margin-bottom: 14px;
+    }
+    h3 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing: 0.5px;
+      color: #111111;
+    }
+    .badge {
+      font-size: 10px;
+      padding: 3px 7px;
+      background: #FFE500;
+      color: #111111;
+      border: 2px solid #111111;
+      font-weight: 900;
+    }
+
+    .card {
+      background: #FFFFFF;
+      border: 2.5px solid #111111;
+      box-shadow: 4px 4px 0px #111111;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+
+    label {
+      display: block;
+      font-size: 11px;
+      font-weight: 900;
+      margin-top: 9px;
+      margin-bottom: 3px;
+      color: #111111;
+      text-transform: uppercase;
+    }
+    label:first-child { margin-top: 0; }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 8px;
+      background: #FFFDF5;
+      border: 2px solid #111111;
+      color: #111111;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: bold;
+      outline: none;
+    }
+    input:focus, select:focus, textarea:focus {
+      background: #FEF9C3;
+      box-shadow: 3px 3px 0px #111111;
+    }
+    textarea {
+      resize: vertical;
+      min-height: 52px;
+    }
+
+    .key-row {
+      display: flex;
+      gap: 6px;
+    }
+    .key-row input { flex: 1; }
+    .icon-btn {
+      width: 38px;
+      padding: 0;
+      background: #FF9F1C;
+      color: #111111;
+      border: 2px solid #111111;
+      font-weight: 900;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .icon-btn:active { transform: translate(1px, 1px); }
+
+    .hidden { display: none; }
+
+    .hint {
+      font-size: 10px;
+      color: #444;
+      margin-top: 4px;
+      font-weight: bold;
+    }
+
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .row-actions {
+      display: flex;
+      gap: 9px;
+    }
+    .row-actions button { flex: 1; }
+
+    button.btn {
+      width: 100%;
+      padding: 10px 8px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 900;
+      cursor: pointer;
+      border: 2.5px solid #111111;
+      box-shadow: 3px 3px 0px #111111;
+      color: #111111;
+      transition: transform 0.07s ease, box-shadow 0.07s ease;
+    }
+    button.btn:hover:not(:disabled) {
+      transform: translate(-1px, -1px);
+      box-shadow: 4px 4px 0px #111111;
+    }
+    button.btn:active:not(:disabled) {
+      transform: translate(2px, 2px);
+      box-shadow: 1px 1px 0px #111111;
+    }
+    button.btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    #solveBtn { background: #22E58B; font-size: 13px; }
+    #copyBtn { background: #00E5FF; }
+    #saveBtn { background: #FF5E7E; color: #FFFFFF; }
+
+    #status {
+      margin-top: 10px;
+      padding: 8px 10px;
+      font-size: 11px;
+      font-weight: 900;
+      border: 2px solid #111111;
+      background: #FFE500;
+      color: #111111;
+      display: none;
+      word-break: break-word;
+    }
+    #status.show { display: block; }
+    #status.success { background: #22E58B; }
+    #status.error { background: #FF5E7E; color: #FFFFFF; }
+    #status.loading { background: #FFE500; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h3>⚡ QUICKFORM AI</h3>
+    <span class="badge">v3.2</span>
+  </div>
+
+  <div class="card">
+    <label for="provider">AI PROVIDER</label>
+    <select id="provider">
+      <option value="gemini">Google Gemini (Auto-Fallback ON)</option>
+      <option value="groq">Groq (Super Fast / Free)</option>
+      <option value="openai">OpenAI (ChatGPT)</option>
+      <option value="openrouter">OpenRouter (All Models)</option>
+      <option value="anthropic">Anthropic (Claude)</option>
+      <option value="custom">Custom (Any OpenAI-Compatible API)</option>
+    </select>
+
+    <div id="customUrlWrap" class="hidden">
+      <label for="customUrl">CUSTOM API ENDPOINT URL</label>
+      <input id="customUrl" type="text" placeholder="https://api.deepseek.com/v1/chat/completions" />
+    </div>
+
+    <label for="apiKey">API KEY</label>
+    <div class="key-row">
+      <input id="apiKey" type="password" placeholder="Paste any API key..." />
+      <button id="toggleKey" class="icon-btn" title="Show/Hide Key">👁</button>
+    </div>
+
+    <label for="model">MODEL NAME (EDITABLE)</label>
+    <input id="model" type="text" list="modelSuggestions" placeholder="gemini-3.8-flash" />
+    <datalist id="modelSuggestions">
+      <option value="gemini-3.8-flash"></option>
+      <option value="gemini-3.5-flash-lite"></option>
+      <option value="gemini-3.6-flash"></option>
+      <option value="gemini-3.1-flash-lite"></option>
+      <option value="gemini-4-hydrogen"></option>
+      <option value="llama-3.3-70b-versatile"></option>
+      <option value="gpt-4o-mini"></option>
+      <option value="claude-3-5-haiku-latest"></option>
+    </datalist>
+    <div id="fallbackHint" class="hint">Auto-switches Gemini models if one hits 503 high demand.</div>
+
+    <label for="context">YOUR DETAILS (OPTIONAL)</label>
+    <textarea id="context" placeholder="Name: ...&#10;Email: ...&#10;Roll/PRN: ..."></textarea>
+  </div>
+
+  <div class="actions">
+    <button id="solveBtn" class="btn">⚡ SOLVE &amp; FILL FORM</button>
+    <div class="row-actions">
+      <button id="copyBtn" class="btn">📋 COPY ALL Qs</button>
+      <button id="saveBtn" class="btn">💾 SAVE</button>
+    </div>
+  </div>
+
+  <div id="status"></div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
