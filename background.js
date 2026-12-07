@@ -30,7 +30,11 @@ function extractJsonArray(rawText) {
   if (!rawText) throw new Error("Empty response from AI.");
   let cleaned = rawText.trim();
 
-  cleaned = cleaned.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  // Extract fenced JSON block if present
+  const fenceMatch = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenceMatch && fenceMatch[1]) {
+    cleaned = fenceMatch[1].trim();
+  }
 
   try {
     const parsed = JSON.parse(cleaned);
@@ -44,7 +48,69 @@ function extractJsonArray(rawText) {
     return JSON.parse(cleaned.slice(start, end + 1));
   }
 
-  throw new Error("AI did not return valid JSON answers.");
+  throw new Error("AI did not return a valid JSON array. Try again.");
+}
+
+function waitForTabComplete(tabId, timeoutMs = 20000) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      chrome.tabs.onUpdated.removeListener(listener);
+      resolve();
+    }, timeoutMs);
+
+    function listener(updatedId, info) {
+      if (updatedId === tabId && info.status === "complete") {
+        clearTimeout(timer);
+        chrome.tabs.onUpdated.removeListener(listener);
+        resolve();
+      }
+    }
+
+    chrome.tabs.onUpdated.addListener(listener);
+    chrome.tabs.get(tabId, (tab) => {
+      if (tab && tab.status === "complete") {
+        clearTimeout(timer);
+        chrome.tabs.onUpdated.removeListener(listener);
+        resolve();
+      }
+    });
+  });
+}
+
+async function callWebBridge(provider, prompt) {
+  const isChatGPT = provider === "chatgpt_web";
+  const urlPattern = isChatGPT ? "https://chatgpt.com/*" : "https://gemini.google.com/*";
+  const targetUrl = isChatGPT ? "https://chatgpt.com/" : "https://gemini.google.com/app";
+  const label = isChatGPT ? "ChatGPT Web (Free)" : "Gemini Web (Free)";
+
+  const existingTabs = await chrome.tabs.query({ url: urlPattern });
+  let aiTab = existingTabs[0];
+
+  if (!aiTab) {
+    aiTab = await chrome.tabs.create({ url: targetUrl, active: false });
+    await waitForTabComplete(aiTab.id);
+    await sleep(2000);
+  } else if (aiTab.status !== "complete") {
+    await waitForTabComplete(aiTab.id);
+  }
+
+  await chrome.scripting.executeScript({
+    target: { tabId: aiTab.id },
+    files: ["web_bridge.js"]
+  });
+
+  const results = await chrome.scripting.executeScript({
+    target: { tabId: aiTab.id },
+    func: (site, text) => window.__quickFormWebBridge(site, text),
+    args: [provider, prompt]
+  });
+
+  const res = results?.[0]?.result;
+  if (!res?.ok) {
+    throw new Error(res?.error || `Failed to get response from ${label}.`);
+  }
+
+  return { rawText: res.rawText, usedModel: label };
 }
 
 async function callSingleGeminiModel(apiKey, modelName, prompt) {
@@ -117,7 +183,7 @@ async function callGeminiWithFallback(apiKey, preferredModel, prompt) {
     }
   }
 
-  throw lastError || new Error("All Gemini models are currently busy. Try Groq or retry in a minute.");
+  throw lastError || new Error("All Gemini models are currently busy. Switch to Free Web Bridge!");
 }
 
 async function callOpenAICompatible(url, apiKey, model, prompt, extraHeaders = {}) {
@@ -192,7 +258,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   (async () => {
     try {
       const {
-        provider = "gemini",
+        provider = "chatgpt_web",
         apiKey = "",
         model = "gemini-3.8-flash",
         customUrl = "",
@@ -205,11 +271,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         "context"
       ]);
 
-      if (!apiKey) {
-        sendResponse({ ok: false, error: "Missing API key." });
-        return;
-      }
-
       const prompt = `Solve all of these Google Form questions accurately.
 User personal details (use these if a question asks for personal info like name, email, phone, roll/PRN, college):
 ${context || "None provided"}
@@ -218,45 +279,53 @@ Questions JSON:
 ${JSON.stringify(message.questions, null, 2)}
 
 STRICT OUTPUT RULES:
-1. Return ONLY a valid JSON array of objects: [{"index": number, "answer": string | string[]}]
+1. Return ONLY a valid JSON array of objects inside a single JSON code block: [{"index": number, "answer": string | string[]}]
 2. For "radio" or "dropdown": "answer" MUST match one of the provided options exactly.
 3. For "checkbox": "answer" MUST be an array of exact strings from the provided options.
 4. For "text": "answer" MUST be a concise, accurate string.
-5. Do not include markdown fences or explanations — ONLY the JSON array.`;
+5. No explanations — ONLY the JSON array.`;
 
       let result;
 
-      if (provider === "gemini") {
-        result = await callGeminiWithFallback(apiKey, model, prompt);
-      } else if (provider === "openai") {
-        result = await callOpenAICompatible(
-          "https://api.openai.com/v1/chat/completions",
-          apiKey,
-          model,
-          prompt
-        );
-      } else if (provider === "groq") {
-        result = await callOpenAICompatible(
-          "https://api.groq.com/openai/v1/chat/completions",
-          apiKey,
-          model,
-          prompt
-        );
-      } else if (provider === "openrouter") {
-        result = await callOpenAICompatible(
-          "https://openrouter.ai/api/v1/chat/completions",
-          apiKey,
-          model,
-          prompt,
-          { "HTTP-Referer": "https://docs.google.com", "X-Title": "QuickForm AI" }
-        );
-      } else if (provider === "anthropic") {
-        result = await callAnthropic(apiKey, model, prompt);
-      } else if (provider === "custom") {
-        if (!customUrl) throw new Error("Custom API Endpoint URL is empty.");
-        result = await callOpenAICompatible(customUrl, apiKey, model, prompt);
+      if (provider === "chatgpt_web" || provider === "gemini_web") {
+        result = await callWebBridge(provider, prompt);
       } else {
-        throw new Error("Unsupported provider: " + provider);
+        if (!apiKey) {
+          sendResponse({ ok: false, error: "Missing API key." });
+          return;
+        }
+        if (provider === "gemini") {
+          result = await callGeminiWithFallback(apiKey, model, prompt);
+        } else if (provider === "openai") {
+          result = await callOpenAICompatible(
+            "https://api.openai.com/v1/chat/completions",
+            apiKey,
+            model,
+            prompt
+          );
+        } else if (provider === "groq") {
+          result = await callOpenAICompatible(
+            "https://api.groq.com/openai/v1/chat/completions",
+            apiKey,
+            model,
+            prompt
+          );
+        } else if (provider === "openrouter") {
+          result = await callOpenAICompatible(
+            "https://openrouter.ai/api/v1/chat/completions",
+            apiKey,
+            model,
+            prompt,
+            { "HTTP-Referer": "https://docs.google.com", "X-Title": "QuickForm AI" }
+          );
+        } else if (provider === "anthropic") {
+          result = await callAnthropic(apiKey, model, prompt);
+        } else if (provider === "custom") {
+          if (!customUrl) throw new Error("Custom API Endpoint URL is empty.");
+          result = await callOpenAICompatible(customUrl, apiKey, model, prompt);
+        } else {
+          throw new Error("Unsupported provider: " + provider);
+        }
       }
 
       const answers = extractJsonArray(result.rawText);

@@ -1,22 +1,21 @@
 const PROVIDER_DEFAULTS = {
+  chatgpt_web: { model: "", url: "https://chatgpt.com/" },
+  gemini_web: { model: "", url: "https://gemini.google.com/app" },
   gemini: { model: "gemini-3.8-flash", url: "" },
   openai: { model: "gpt-4o-mini", url: "https://api.openai.com/v1/chat/completions" },
   groq: { model: "llama-3.3-70b-versatile", url: "https://api.groq.com/openai/v1/chat/completions" },
   openrouter: { model: "google/gemini-3.5-flash-lite", url: "https://openrouter.ai/api/v1/chat/completions" },
   anthropic: { model: "claude-3-5-haiku-latest", url: "https://api.anthropic.com/v1/messages" },
-  custom: { model: "deepseek-chat", url: "https://api.deepseek.com/v1/chat/completions" }
+  custom: { model: "llama3.2", url: "http://localhost:11434/v1/chat/completions" }
 };
 
-const DEPRECATED_GEMINI_MODELS = new Set([
-  "gemini-2.5-flash",
-  "models/gemini-2.5-flash",
-  "gemini-2.0-flash",
-  "models/gemini-2.0-flash",
-  "gemini-1.5-flash",
-  "models/gemini-1.5-flash"
-]);
+const WEB_PROVIDERS = new Set(["chatgpt_web", "gemini_web"]);
 
 const providerEl = document.getElementById("provider");
+const webBridgeInfo = document.getElementById("webBridgeInfo");
+const webSiteName = document.getElementById("webSiteName");
+const openWebLink = document.getElementById("openWebLink");
+const apiSection = document.getElementById("apiSection");
 const customUrlWrap = document.getElementById("customUrlWrap");
 const customUrlEl = document.getElementById("customUrl");
 const fallbackHint = document.getElementById("fallbackHint");
@@ -34,40 +33,43 @@ function setStatus(msg, type = "success") {
   statusEl.className = `show ${type}`;
 }
 
-function normalizeModel(provider, rawModel) {
-  let m = (rawModel || "").trim();
-  if (provider === "gemini") {
-    m = m.replace(/^models\//i, "");
-    if (!m || DEPRECATED_GEMINI_MODELS.has(m.toLowerCase())) {
-      return PROVIDER_DEFAULTS.gemini.model;
-    }
-  }
-  return m || PROVIDER_DEFAULTS[provider]?.model || "gemini-3.8-flash";
-}
-
 function updateProviderUI(autoFillDefaults = false) {
   const p = providerEl.value;
-  customUrlWrap.classList.toggle("hidden", p !== "custom");
-  fallbackHint.classList.toggle("hidden", p !== "gemini");
-  if (autoFillDefaults && PROVIDER_DEFAULTS[p]) {
-    modelEl.value = PROVIDER_DEFAULTS[p].model;
-    if (p === "custom" && !customUrlEl.value.trim()) {
-      customUrlEl.value = PROVIDER_DEFAULTS[p].url;
+  const isWeb = WEB_PROVIDERS.has(p);
+
+  webBridgeInfo.classList.toggle("hidden", !isWeb);
+  apiSection.classList.toggle("hidden", isWeb);
+
+  if (isWeb) {
+    webSiteName.textContent = p === "chatgpt_web" ? "ChatGPT" : "Gemini";
+  } else {
+    customUrlWrap.classList.toggle("hidden", p !== "custom");
+    fallbackHint.classList.toggle("hidden", p !== "gemini");
+    if (autoFillDefaults && PROVIDER_DEFAULTS[p]) {
+      modelEl.value = PROVIDER_DEFAULTS[p].model;
+      if (p === "custom" && !customUrlEl.value.trim()) {
+        customUrlEl.value = PROVIDER_DEFAULTS[p].url;
+      }
     }
   }
 }
+
+openWebLink.addEventListener("click", (e) => {
+  e.preventDefault();
+  const url =
+    providerEl.value === "gemini_web"
+      ? "https://gemini.google.com/app"
+      : "https://chatgpt.com/";
+  chrome.tabs.create({ url });
+});
 
 chrome.storage.local.get(
   ["provider", "apiKey", "model", "customUrl", "context"],
   (data) => {
-    const prov = data.provider || "gemini";
-    providerEl.value = prov;
+    const prov = data.provider || "chatgpt_web";
+    providerEl.value = PROVIDER_DEFAULTS[prov] ? prov : "chatgpt_web";
     if (data.apiKey) apiKeyEl.value = data.apiKey;
-    const cleanModel = normalizeModel(prov, data.model);
-    modelEl.value = cleanModel;
-    if (data.model && cleanModel !== data.model) {
-      chrome.storage.local.set({ model: cleanModel });
-    }
+    modelEl.value = data.model || PROVIDER_DEFAULTS[providerEl.value].model;
     if (data.customUrl) customUrlEl.value = data.customUrl;
     if (data.context) contextEl.value = data.context;
     updateProviderUI(false);
@@ -82,8 +84,8 @@ toggleKeyBtn.addEventListener("click", () => {
 
 function saveSettings() {
   const prov = providerEl.value;
-  const cleanModel = normalizeModel(prov, modelEl.value);
-  modelEl.value = cleanModel;
+  const cleanModel = (modelEl.value || "").trim().replace(/^models\//i, "") || PROVIDER_DEFAULTS[prov].model;
+  if (!WEB_PROVIDERS.has(prov)) modelEl.value = cleanModel;
 
   return new Promise((resolve) => {
     chrome.storage.local.set(
@@ -152,12 +154,14 @@ copyBtn.addEventListener("click", async () => {
 
 solveBtn.addEventListener("click", async () => {
   await saveSettings();
+  const prov = providerEl.value;
+  const isWeb = WEB_PROVIDERS.has(prov);
 
-  if (!apiKeyEl.value.trim()) {
-    setStatus("Enter your API key first!", "error");
+  if (!isWeb && !apiKeyEl.value.trim()) {
+    setStatus("Enter your API key first (or switch to Free Web Bridge)!", "error");
     return;
   }
-  if (providerEl.value === "custom" && !customUrlEl.value.trim()) {
+  if (prov === "custom" && !customUrlEl.value.trim()) {
     setStatus("Enter your Custom API Endpoint URL!", "error");
     return;
   }
@@ -168,7 +172,13 @@ solveBtn.addEventListener("click", async () => {
 
     solveBtn.disabled = true;
     copyBtn.disabled = true;
-    setStatus(`Asking ${providerEl.value.toUpperCase()} (${modelEl.value})...`, "loading");
+
+    if (isWeb) {
+      const label = prov === "chatgpt_web" ? "ChatGPT Web" : "Gemini Web";
+      setStatus(`Sending questions to ${label} tab... (keep popup open or wait ~10s)`, "loading");
+    } else {
+      setStatus(`Asking ${prov.toUpperCase()} (${modelEl.value})...`, "loading");
+    }
 
     const res = await runContentAction(tab.id, "solve");
     if (res?.ok) {

@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "QuickForm AI Solver",
-  "version": "3.3",
-  "description": "One-click multi-AI Google Forms solver with auto-fallback & question copier",
-  "permissions": ["storage", "activeTab", "scripting", "clipboardWrite"],
+  "version": "4.0",
+  "description": "One-click Google Forms solver using Free ChatGPT/Gemini Web (no API key) or any AI API",
+  "permissions": ["storage", "activeTab", "scripting", "clipboardWrite", "tabs"],
   "host_permissions": ["https://*/*", "http://*/*"],
   "background": {
     "service_worker": "background.js"
