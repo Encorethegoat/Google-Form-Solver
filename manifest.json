@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "AshFire",
-  "version": "6.1",
-  "description": "AshFire — Universal Neo-Brutalist AI form solver & field copier (Zero API Key, Zero New Tabs)",
+  "version": "6.2",
+  "description": "AshFire — Universal Neo-Brutalist AI form & quiz solver (Coursera, Google Forms, MS Forms, Canvas, Moodle & any website)",
   "permissions": ["storage", "activeTab", "scripting", "clipboardWrite"],
   "host_permissions": ["https://*/*", "http://*/*"],
   "icons": {

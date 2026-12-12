@@ -115,7 +115,7 @@ async function callFreeCloudAI(prompt) {
     lastErr = err;
   }
 
-  throw lastErr || new Error("Free Cloud AI is temporarily busy. Try Chrome Built-in AI or Groq.");
+  throw new Error("Free Cloud AI failed (" + (lastErr?.message || "busy") + "). Switch to Groq (free key) or Gemini in ENGINE tab.");
 }
 
 // --- FREE OPTION 2: Chrome Built-in AI (Local Gemini Nano Prompt API — Zero Key, Offline) ---

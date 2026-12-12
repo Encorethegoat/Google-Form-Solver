@@ -2,7 +2,7 @@ const PROVIDER_META = {
   free_cloud: {
     label: "ASHFIRE FREE AI",
     model: "openai",
-    info: "<b>AshFire Free AI:</b> Solves any form silently in the background with <b>zero API key</b> and <b>zero new tabs</b>."
+    info: "<b>AshFire Free AI:</b> Solves forms & quizzes silently in the background with <b>zero API key</b> and <b>zero new tabs</b>."
   },
   chrome_nano: {
     label: "CHROME BUILT-IN AI",
@@ -48,7 +48,6 @@ const PROVIDER_META = {
 
 const NO_KEY_PROVIDERS = new Set(["free_cloud", "chrome_nano", "offline_profile"]);
 
-// DOM Refs
 const themeToggle = document.getElementById("themeToggle");
 const tabBtns = Array.from(document.querySelectorAll(".tab-btn"));
 const panels = {
@@ -59,6 +58,9 @@ const panels = {
 
 const activeEngineLabel = document.getElementById("activeEngineLabel");
 const goEngineBtn = document.getElementById("goEngineBtn");
+const scanDot = document.getElementById("scanDot");
+const scanLabel = document.getElementById("scanLabel");
+const rescanBtn = document.getElementById("rescanBtn");
 const solveBtn = document.getElementById("solveBtn");
 const copyBtn = document.getElementById("copyBtn");
 const quickFillBtn = document.getElementById("quickFillBtn");
@@ -205,7 +207,64 @@ saveProfileBtn.addEventListener("click", async () => {
   switchTab("solve");
 });
 
-// Load saved state
+async function getActiveWebTab(silent = false) {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab || !tab.url) {
+    if (!silent) setStatus("No active tab found.", "error");
+    return null;
+  }
+  const blocked = ["chrome://", "chrome-extension://", "edge://", "about:", "https://chromewebstore.google.com"];
+  if (blocked.some((prefix) => tab.url.startsWith(prefix))) {
+    if (!silent) setStatus("Open a real website with a form or quiz first.", "error");
+    return null;
+  }
+  return tab;
+}
+
+async function injectAndScan(tabId) {
+  await chrome.scripting.executeScript({
+    target: { tabId, allFrames: true },
+    files: ["content.js"]
+  });
+
+  const scans = await chrome.scripting.executeScript({
+    target: { tabId, allFrames: true },
+    func: () => (window.__ashFireScan ? window.__ashFireScan() : { count: 0, mode: "none" })
+  });
+
+  return scans
+    .filter((r) => r?.result?.count > 0)
+    .sort((a, b) => b.result.count - a.result.count);
+}
+
+async function liveScanPage() {
+  scanLabel.textContent = "SCANNING PAGE...";
+  scanDot.style.background = "var(--yellow)";
+  try {
+    const tab = await getActiveWebTab(true);
+    if (!tab) {
+      scanLabel.textContent = "NOT A WEB FORM PAGE";
+      scanDot.style.background = "var(--pink)";
+      return;
+    }
+    const frames = await injectAndScan(tab.id);
+    const total = frames.reduce((sum, f) => sum + (f.result?.count || 0), 0);
+    const mode = frames[0]?.result?.mode || "universal";
+    if (total > 0) {
+      scanLabel.textContent = `FOUND ${total} FIELD${total === 1 ? "" : "S"} (${mode.toUpperCase()})`;
+      scanDot.style.background = "var(--mint)";
+    } else {
+      scanLabel.textContent = "0 FIELDS DETECTED";
+      scanDot.style.background = "var(--pink)";
+    }
+  } catch (err) {
+    scanLabel.textContent = "SCAN BLOCKED ON THIS TAB";
+    scanDot.style.background = "var(--pink)";
+  }
+}
+
+rescanBtn.addEventListener("click", liveScanPage);
+
 chrome.storage.local.get(
   ["provider", "apiKey", "model", "customUrl", "profile", "context", "theme"],
   (data) => {
@@ -229,40 +288,15 @@ chrome.storage.local.get(
     }
 
     updateEngineUI(false);
+    liveScanPage();
   }
 );
 
-async function getActiveWebTab() {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab || !tab.url) {
-    setStatus("No active tab found.", "error");
-    return null;
-  }
-  const blocked = ["chrome://", "chrome-extension://", "edge://", "about:", "https://chromewebstore.google.com"];
-  if (blocked.some((prefix) => tab.url.startsWith(prefix))) {
-    setStatus("Open a real website with a form first.", "error");
-    return null;
-  }
-  return tab;
-}
-
 async function runAcrossFrames(tabId, action, providerOverride = null) {
-  await chrome.scripting.executeScript({
-    target: { tabId, allFrames: true },
-    files: ["content.js"]
-  });
-
-  const scans = await chrome.scripting.executeScript({
-    target: { tabId, allFrames: true },
-    func: () => (window.__ashFireScan ? window.__ashFireScan() : { count: 0 })
-  });
-
-  const activeFrames = scans
-    .filter((r) => r?.result?.count > 0)
-    .sort((a, b) => b.result.count - a.result.count);
+  const activeFrames = await injectAndScan(tabId);
 
   if (activeFrames.length === 0) {
-    return { ok: false, error: "No fillable form fields found on this page." };
+    return { ok: false, error: "0 form/quiz fields detected on this page." };
   }
 
   if (action === "copy") {
@@ -321,12 +355,12 @@ copyBtn.addEventListener("click", async () => {
     if (!tab) return;
 
     setBusy(true);
-    setStatus("Scanning page & iframes...", "loading");
+    setStatus("Scraping questions & options...", "loading");
 
     const res = await runAcrossFrames(tab.id, "copy");
     if (res?.ok && res.text) {
       await navigator.clipboard.writeText(res.text);
-      setStatus(`Copied ${res.count} field(s) to clipboard.`, "success");
+      setStatus(`Copied ${res.count} question(s) to clipboard.`, "success");
     } else {
       setStatus(res?.error || "No fields found.", "error");
     }
