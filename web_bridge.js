@@ -28,7 +28,6 @@
       return;
     }
 
-    // Contenteditable (ProseMirror / Quill)
     try {
       const sel = window.getSelection();
       const range = document.createRange();
@@ -93,7 +92,6 @@
       pressEnter(input);
     }
 
-    // Wait for new assistant response to appear & finish streaming
     const start = Date.now();
     let lastText = "";
     let stableTicks = 0;
@@ -215,7 +213,7 @@
     return { ok: false, error: "Timed out waiting for Gemini Web response." };
   }
 
-  window.__quickFormWebBridge = async (site, prompt) => {
+  window.__ashFireWebBridge = async (site, prompt) => {
     try {
       if (site === "chatgpt_web") return await runChatGPT(prompt);
       if (site === "gemini_web") return await runGeminiWeb(prompt);

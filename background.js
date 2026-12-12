@@ -6,6 +6,8 @@ const GEMINI_FALLBACK_CHAIN = [
   "gemini-4-hydrogen"
 ];
 
+const FREE_CLOUD_MODELS = ["openai", "mistral", "llama"];
+
 function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
@@ -30,7 +32,6 @@ function extractJsonArray(rawText) {
   if (!rawText) throw new Error("Empty response from AI.");
   let cleaned = rawText.trim();
 
-  // Extract fenced JSON block if present
   const fenceMatch = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fenceMatch && fenceMatch[1]) {
     cleaned = fenceMatch[1].trim();
@@ -51,68 +52,147 @@ function extractJsonArray(rawText) {
   throw new Error("AI did not return a valid JSON array. Try again.");
 }
 
-function waitForTabComplete(tabId, timeoutMs = 20000) {
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      chrome.tabs.onUpdated.removeListener(listener);
-      resolve();
-    }, timeoutMs);
+// --- FREE OPTION 1: AshFire Free Cloud AI (Pollinations — Zero API Key, Zero New Tabs) ---
+async function callFreeCloudAI(prompt) {
+  let lastErr = null;
 
-    function listener(updatedId, info) {
-      if (updatedId === tabId && info.status === "complete") {
-        clearTimeout(timer);
-        chrome.tabs.onUpdated.removeListener(listener);
-        resolve();
+  for (const model of FREE_CLOUD_MODELS) {
+    try {
+      const res = await fetch("https://text.pollinations.ai/openai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model,
+          temperature: 0.2,
+          messages: [
+            {
+              role: "system",
+              content: "You are an accurate web form & quiz solver. Return ONLY a raw JSON array with no extra text."
+            },
+            { role: "user", content: prompt }
+          ]
+        })
+      });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(txt.slice(0, 120) || `Free AI HTTP ${res.status}`);
       }
+
+      const data = await res.json();
+      const content = data?.choices?.[0]?.message?.content || "";
+      if (content) {
+        // Validate it actually contains JSON before returning
+        extractJsonArray(content);
+        return { rawText: content, usedModel: `Free AI (${model})` };
+      }
+    } catch (err) {
+      lastErr = err;
+      await sleep(500);
+    }
+  }
+
+  // Fallback to direct text POST endpoint
+  try {
+    const res = await fetch("https://text.pollinations.ai/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messages: [
+          { role: "system", content: "Return ONLY a valid JSON array." },
+          { role: "user", content: prompt }
+        ],
+        model: "openai",
+        private: true
+      })
+    });
+    const text = await res.text();
+    if (res.ok && text) {
+      extractJsonArray(text);
+      return { rawText: text, usedModel: "Free AI" };
+    }
+  } catch (err) {
+    lastErr = err;
+  }
+
+  throw lastErr || new Error("Free Cloud AI is temporarily busy. Try Chrome Built-in AI or Groq.");
+}
+
+// --- FREE OPTION 2: Chrome Built-in AI (Local Gemini Nano Prompt API — Zero Key, Offline) ---
+async function callChromeBuiltInAI(prompt) {
+  let session = null;
+  try {
+    if (typeof LanguageModel !== "undefined" && LanguageModel.create) {
+      const avail = await LanguageModel.availability();
+      if (avail === "unavailable") {
+        throw new Error("Chrome Built-in AI is unavailable on this browser. Enable #prompt-api-for-gemini-nano in chrome://flags or use AshFire Free AI.");
+      }
+      session = await LanguageModel.create({
+        systemPrompt: "You solve web forms and quizzes accurately. Return ONLY a valid JSON array."
+      });
+    } else if (self.ai?.languageModel?.create) {
+      session = await self.ai.languageModel.create({
+        systemPrompt: "You solve web forms and quizzes accurately. Return ONLY a valid JSON array."
+      });
+    } else {
+      throw new Error("Chrome Built-in AI not enabled. Enable #prompt-api-for-gemini-nano & #optimization-guide-on-device-model in chrome://flags, or use AshFire Free AI.");
     }
 
-    chrome.tabs.onUpdated.addListener(listener);
-    chrome.tabs.get(tabId, (tab) => {
-      if (tab && tab.status === "complete") {
-        clearTimeout(timer);
-        chrome.tabs.onUpdated.removeListener(listener);
-        resolve();
+    const rawText = await session.prompt(prompt);
+    return { rawText, usedModel: "Chrome Nano (Local)" };
+  } finally {
+    if (session && typeof session.destroy === "function") {
+      try { session.destroy(); } catch (_) {}
+    }
+  }
+}
+
+// --- FREE OPTION 3: Offline Profile Autofill (Zero AI, Instant) ---
+function solveOfflineProfile(questions, contextText) {
+  const kv = {};
+  const lines = (contextText || "").split(/\r?\n/);
+  for (const line of lines) {
+    const idx = line.indexOf(":");
+    if (idx > 0) {
+      const k = line.slice(0, idx).trim().toLowerCase();
+      const v = line.slice(idx + 1).trim();
+      if (k && v) kv[k] = v;
+    }
+  }
+
+  const pickVal = (keys) => {
+    for (const k of keys) {
+      for (const [ck, cv] of Object.entries(kv)) {
+        if (ck.includes(k)) return cv;
       }
-    });
-  });
+    }
+    return "";
+  };
+
+  const rules = [
+    { val: pickVal(["email", "mail"]), kws: ["email", "e-mail", "mail", "gmail"] },
+    { val: pickVal(["phone", "mobile", "contact", "whatsapp"]), kws: ["phone", "mobile", "contact", "whatsapp", "mob"] },
+    { val: pickVal(["prn", "roll", "id", "enrollment"]), kws: ["prn", "roll", "enrollment", "enrolment", "registration", "student id", "seat"] },
+    { val: pickVal(["college", "university", "institute", "org"]), kws: ["college", "university", "institute", "institution", "school", "organization"] },
+    { val: pickVal(["branch", "department", "course", "section", "division"]), kws: ["branch", "department", "dept", "course", "section", "division", "class"] },
+    { val: pickVal(["city", "address", "location"]), kws: ["city", "address", "location", "state"] },
+    { val: pickVal(["name", "full name"]), kws: ["name", "full name", "student name", "candidate", "participant"] }
+  ];
+
+  const answers = [];
+  for (const q of questions) {
+    const ql = (q.question || "").toLowerCase();
+    for (const r of rules) {
+      if (r.val && r.kws.some((kw) => ql.includes(kw))) {
+        answers.push({ index: q.index, answer: r.val });
+        break;
+      }
+    }
+  }
+  return answers;
 }
 
-async function callWebBridge(provider, prompt) {
-  const isChatGPT = provider === "chatgpt_web";
-  const urlPattern = isChatGPT ? "https://chatgpt.com/*" : "https://gemini.google.com/*";
-  const targetUrl = isChatGPT ? "https://chatgpt.com/" : "https://gemini.google.com/app";
-  const label = isChatGPT ? "ChatGPT Web (Free)" : "Gemini Web (Free)";
-
-  const existingTabs = await chrome.tabs.query({ url: urlPattern });
-  let aiTab = existingTabs[0];
-
-  if (!aiTab) {
-    aiTab = await chrome.tabs.create({ url: targetUrl, active: false });
-    await waitForTabComplete(aiTab.id);
-    await sleep(2000);
-  } else if (aiTab.status !== "complete") {
-    await waitForTabComplete(aiTab.id);
-  }
-
-  await chrome.scripting.executeScript({
-    target: { tabId: aiTab.id },
-    files: ["web_bridge.js"]
-  });
-
-  const results = await chrome.scripting.executeScript({
-    target: { tabId: aiTab.id },
-    func: (site, text) => window.__quickFormWebBridge(site, text),
-    args: [provider, prompt]
-  });
-
-  const res = results?.[0]?.result;
-  if (!res?.ok) {
-    throw new Error(res?.error || `Failed to get response from ${label}.`);
-  }
-
-  return { rawText: res.rawText, usedModel: label };
-}
-
+// --- API KEY PROVIDERS ---
 async function callSingleGeminiModel(apiKey, modelName, prompt) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     modelName
@@ -183,7 +263,7 @@ async function callGeminiWithFallback(apiKey, preferredModel, prompt) {
     }
   }
 
-  throw lastError || new Error("All Gemini models are currently busy. Switch to Free Web Bridge!");
+  throw lastError || new Error("All Gemini models are busy. Switch to AshFire Free AI or Groq.");
 }
 
 async function callOpenAICompatible(url, apiKey, model, prompt, extraHeaders = {}) {
@@ -201,7 +281,7 @@ async function callOpenAICompatible(url, apiKey, model, prompt, extraHeaders = {
         messages: [
           {
             role: "system",
-            content: "You are an accurate quiz & form solver. Return ONLY a raw JSON array with no extra commentary."
+            content: "You are an accurate web form & quiz solver. Return ONLY a raw JSON array with no extra commentary."
           },
           { role: "user", content: prompt }
         ]
@@ -257,38 +337,56 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   (async () => {
     try {
-      const {
-        provider = "chatgpt_web",
-        apiKey = "",
-        model = "gemini-3.8-flash",
-        customUrl = "",
-        context = ""
-      } = await chrome.storage.local.get([
+      const stored = await chrome.storage.local.get([
         "provider",
         "apiKey",
         "model",
         "customUrl",
         "context"
       ]);
+      const provider = message.providerOverride || stored.provider || "free_cloud";
+      const apiKey = stored.apiKey || "";
+      const model = stored.model || "llama-3.3-70b-versatile";
+      const customUrl = stored.customUrl || "";
+      const context = stored.context || "";
 
-      const prompt = `Solve all of these Google Form questions accurately.
-User personal details (use these if a question asks for personal info like name, email, phone, roll/PRN, college):
+      if (provider === "offline_profile") {
+        if (!context.trim()) {
+          sendResponse({ ok: false, error: "Add your details (e.g. Name: ..., Email: ...) in the box first." });
+          return;
+        }
+        const answers = solveOfflineProfile(message.questions, context);
+        sendResponse({ ok: true, answers, usedModel: "Offline Profile" });
+        return;
+      }
+
+      const pageMeta = message.pageTitle
+        ? `Page: "${message.pageTitle}" (${message.pageUrl || ""})`
+        : "";
+
+      const prompt = `Solve or accurately fill all fields in this web form.
+${pageMeta}
+User personal details (use these whenever a field asks for name, email, phone, roll/PRN, college, address, etc.):
 ${context || "None provided"}
 
-Questions JSON:
+Form Fields / Questions JSON:
 ${JSON.stringify(message.questions, null, 2)}
 
 STRICT OUTPUT RULES:
-1. Return ONLY a valid JSON array of objects inside a single JSON code block: [{"index": number, "answer": string | string[]}]
+1. Return ONLY a valid JSON array: [{"index": number, "answer": string | string[] | boolean}]
 2. For "radio" or "dropdown": "answer" MUST match one of the provided options exactly.
 3. For "checkbox": "answer" MUST be an array of exact strings from the provided options.
-4. For "text": "answer" MUST be a concise, accurate string.
-5. No explanations — ONLY the JSON array.`;
+4. For "single_checkbox": "answer" MUST be true or false (boolean).
+5. For "date": use "YYYY-MM-DD". For "time": use "HH:MM". For "number": return a numeric string.
+6. For "text": return a concise, accurate string.
+7. No explanations, no markdown prose — ONLY the JSON array.`;
 
       let result;
 
-      if (provider === "chatgpt_web" || provider === "gemini_web") {
-        result = await callWebBridge(provider, prompt);
+      if (provider === "free_cloud") {
+        result = await callFreeCloudAI(prompt);
+      } else if (provider === "chrome_nano") {
+        result = await callChromeBuiltInAI(prompt);
       } else {
         if (!apiKey) {
           sendResponse({ ok: false, error: "Missing API key." });
@@ -316,7 +414,7 @@ STRICT OUTPUT RULES:
             apiKey,
             model,
             prompt,
-            { "HTTP-Referer": "https://docs.google.com", "X-Title": "QuickForm AI" }
+            { "HTTP-Referer": "https://ashfire.onrender.com", "X-Title": "AshFire" }
           );
         } else if (provider === "anthropic") {
           result = await callAnthropic(apiKey, model, prompt);

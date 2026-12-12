@@ -1,91 +1,179 @@
-const PROVIDER_DEFAULTS = {
-  chatgpt_web: { model: "", url: "https://chatgpt.com/" },
-  gemini_web: { model: "", url: "https://gemini.google.com/app" },
-  gemini: { model: "gemini-3.8-flash", url: "" },
-  openai: { model: "gpt-4o-mini", url: "https://api.openai.com/v1/chat/completions" },
-  groq: { model: "llama-3.3-70b-versatile", url: "https://api.groq.com/openai/v1/chat/completions" },
-  openrouter: { model: "google/gemini-3.5-flash-lite", url: "https://openrouter.ai/api/v1/chat/completions" },
-  anthropic: { model: "claude-3-5-haiku-latest", url: "https://api.anthropic.com/v1/messages" },
-  custom: { model: "llama3.2", url: "http://localhost:11434/v1/chat/completions" }
+const PROVIDER_META = {
+  free_cloud: {
+    label: "ASHFIRE FREE AI",
+    model: "openai",
+    info: "<b>AshFire Free AI:</b> Solves any form silently in the background with <b>zero API key</b> and <b>zero new tabs</b>."
+  },
+  chrome_nano: {
+    label: "CHROME BUILT-IN AI",
+    model: "gemini-nano",
+    info: "<b>Chrome Built-in AI:</b> Runs locally inside Chrome (Gemini Nano) — no API key, works offline once downloaded."
+  },
+  offline_profile: {
+    label: "OFFLINE PROFILE",
+    model: "offline",
+    info: "<b>Offline Profile:</b> Instantly fills personal fields from your Profile tab with zero network calls."
+  },
+  groq: {
+    label: "GROQ API",
+    model: "llama-3.3-70b-versatile",
+    url: "https://api.groq.com/openai/v1/chat/completions"
+  },
+  gemini: {
+    label: "GEMINI API",
+    model: "gemini-3.8-flash",
+    url: ""
+  },
+  openai: {
+    label: "OPENAI API",
+    model: "gpt-4o-mini",
+    url: "https://api.openai.com/v1/chat/completions"
+  },
+  openrouter: {
+    label: "OPENROUTER API",
+    model: "google/gemini-3.5-flash-lite",
+    url: "https://openrouter.ai/api/v1/chat/completions"
+  },
+  anthropic: {
+    label: "CLAUDE API",
+    model: "claude-3-5-haiku-latest",
+    url: "https://api.anthropic.com/v1/messages"
+  },
+  custom: {
+    label: "CUSTOM API",
+    model: "llama3.2",
+    url: "http://localhost:11434/v1/chat/completions"
+  }
 };
 
-const WEB_PROVIDERS = new Set(["chatgpt_web", "gemini_web"]);
+const NO_KEY_PROVIDERS = new Set(["free_cloud", "chrome_nano", "offline_profile"]);
+
+// DOM Refs
+const themeToggle = document.getElementById("themeToggle");
+const tabBtns = Array.from(document.querySelectorAll(".tab-btn"));
+const panels = {
+  solve: document.getElementById("tab-solve"),
+  engine: document.getElementById("tab-engine"),
+  profile: document.getElementById("tab-profile")
+};
+
+const activeEngineLabel = document.getElementById("activeEngineLabel");
+const goEngineBtn = document.getElementById("goEngineBtn");
+const solveBtn = document.getElementById("solveBtn");
+const copyBtn = document.getElementById("copyBtn");
+const quickFillBtn = document.getElementById("quickFillBtn");
 
 const providerEl = document.getElementById("provider");
-const webBridgeInfo = document.getElementById("webBridgeInfo");
-const webSiteName = document.getElementById("webSiteName");
-const openWebLink = document.getElementById("openWebLink");
+const freeModeInfo = document.getElementById("freeModeInfo");
 const apiSection = document.getElementById("apiSection");
 const customUrlWrap = document.getElementById("customUrlWrap");
 const customUrlEl = document.getElementById("customUrl");
-const fallbackHint = document.getElementById("fallbackHint");
 const apiKeyEl = document.getElementById("apiKey");
 const toggleKeyBtn = document.getElementById("toggleKey");
 const modelEl = document.getElementById("model");
-const contextEl = document.getElementById("context");
-const solveBtn = document.getElementById("solveBtn");
-const copyBtn = document.getElementById("copyBtn");
-const saveBtn = document.getElementById("saveBtn");
-const statusEl = document.getElementById("status");
+const saveEngineBtn = document.getElementById("saveEngineBtn");
 
-function setStatus(msg, type = "success") {
-  statusEl.textContent = msg;
-  statusEl.className = `show ${type}`;
+const pName = document.getElementById("pName");
+const pPhone = document.getElementById("pPhone");
+const pEmail = document.getElementById("pEmail");
+const pRoll = document.getElementById("pRoll");
+const pBranch = document.getElementById("pBranch");
+const pCollege = document.getElementById("pCollege");
+const pExtra = document.getElementById("pExtra");
+const saveProfileBtn = document.getElementById("saveProfileBtn");
+
+const statusBox = document.getElementById("statusBox");
+const statusTag = document.getElementById("statusTag");
+const statusMsg = document.getElementById("statusMsg");
+
+function setStatus(msg, type = "ready") {
+  statusMsg.textContent = msg;
+  statusBox.className = `console mono ${type}`;
+  if (type === "success") statusTag.textContent = "DONE";
+  else if (type === "error") statusTag.textContent = "ERR";
+  else if (type === "loading") statusTag.textContent = "RUN";
+  else statusTag.textContent = "READY";
 }
 
-function updateProviderUI(autoFillDefaults = false) {
-  const p = providerEl.value;
-  const isWeb = WEB_PROVIDERS.has(p);
-
-  webBridgeInfo.classList.toggle("hidden", !isWeb);
-  apiSection.classList.toggle("hidden", isWeb);
-
-  if (isWeb) {
-    webSiteName.textContent = p === "chatgpt_web" ? "ChatGPT" : "Gemini";
-  } else {
-    customUrlWrap.classList.toggle("hidden", p !== "custom");
-    fallbackHint.classList.toggle("hidden", p !== "gemini");
-    if (autoFillDefaults && PROVIDER_DEFAULTS[p]) {
-      modelEl.value = PROVIDER_DEFAULTS[p].model;
-      if (p === "custom" && !customUrlEl.value.trim()) {
-        customUrlEl.value = PROVIDER_DEFAULTS[p].url;
-      }
-    }
-  }
+function switchTab(name) {
+  tabBtns.forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+  Object.entries(panels).forEach(([k, el]) => el.classList.toggle("active", k === name));
 }
 
-openWebLink.addEventListener("click", (e) => {
-  e.preventDefault();
-  const url =
-    providerEl.value === "gemini_web"
-      ? "https://gemini.google.com/app"
-      : "https://chatgpt.com/";
-  chrome.tabs.create({ url });
+tabBtns.forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+goEngineBtn.addEventListener("click", () => switchTab("engine"));
+
+function applyTheme(theme) {
+  const t = theme === "light" ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", t);
+  themeToggle.textContent = t === "dark" ? "LIGHT" : "DARK";
+}
+
+themeToggle.addEventListener("click", () => {
+  const cur = document.documentElement.getAttribute("data-theme") || "dark";
+  const next = cur === "dark" ? "light" : "dark";
+  applyTheme(next);
+  chrome.storage.local.set({ theme: next });
 });
 
-chrome.storage.local.get(
-  ["provider", "apiKey", "model", "customUrl", "context"],
-  (data) => {
-    const prov = data.provider || "chatgpt_web";
-    providerEl.value = PROVIDER_DEFAULTS[prov] ? prov : "chatgpt_web";
-    if (data.apiKey) apiKeyEl.value = data.apiKey;
-    modelEl.value = data.model || PROVIDER_DEFAULTS[providerEl.value].model;
-    if (data.customUrl) customUrlEl.value = data.customUrl;
-    if (data.context) contextEl.value = data.context;
-    updateProviderUI(false);
-  }
-);
+function buildContextString() {
+  const lines = [];
+  if (pName.value.trim()) lines.push(`Name: ${pName.value.trim()}`);
+  if (pEmail.value.trim()) lines.push(`Email: ${pEmail.value.trim()}`);
+  if (pPhone.value.trim()) lines.push(`Phone: ${pPhone.value.trim()}`);
+  if (pRoll.value.trim()) lines.push(`PRN / Roll: ${pRoll.value.trim()}`);
+  if (pBranch.value.trim()) lines.push(`Branch / Division: ${pBranch.value.trim()}`);
+  if (pCollege.value.trim()) lines.push(`College: ${pCollege.value.trim()}`);
+  if (pExtra.value.trim()) lines.push(pExtra.value.trim());
+  return lines.join("\n");
+}
 
-providerEl.addEventListener("change", () => updateProviderUI(true));
+function updateEngineUI(autoFillDefaults = false) {
+  const p = providerEl.value;
+  const meta = PROVIDER_META[p] || PROVIDER_META.free_cloud;
+  const isNoKey = NO_KEY_PROVIDERS.has(p);
+
+  freeModeInfo.classList.toggle("hidden", !isNoKey);
+  apiSection.classList.toggle("hidden", isNoKey);
+
+  if (isNoKey) {
+    freeModeInfo.innerHTML = meta.info || "";
+    activeEngineLabel.textContent = meta.label;
+  } else {
+    customUrlWrap.classList.toggle("hidden", p !== "custom");
+    if (autoFillDefaults) {
+      modelEl.value = meta.model;
+      if (p === "custom" && !customUrlEl.value.trim()) {
+        customUrlEl.value = meta.url;
+      }
+    }
+    const m = modelEl.value.trim() || meta.model;
+    activeEngineLabel.textContent = `${meta.label} • ${m}`;
+  }
+}
+
+providerEl.addEventListener("change", () => updateEngineUI(true));
+modelEl.addEventListener("input", () => updateEngineUI(false));
 
 toggleKeyBtn.addEventListener("click", () => {
   apiKeyEl.type = apiKeyEl.type === "password" ? "text" : "password";
 });
 
-function saveSettings() {
+function saveAllSettings() {
   const prov = providerEl.value;
-  const cleanModel = (modelEl.value || "").trim().replace(/^models\//i, "") || PROVIDER_DEFAULTS[prov].model;
-  if (!WEB_PROVIDERS.has(prov)) modelEl.value = cleanModel;
+  const meta = PROVIDER_META[prov] || PROVIDER_META.free_cloud;
+  const cleanModel = (modelEl.value || "").trim().replace(/^models\//i, "") || meta.model;
+  if (!NO_KEY_PROVIDERS.has(prov)) modelEl.value = cleanModel;
+
+  const profileObj = {
+    name: pName.value.trim(),
+    phone: pPhone.value.trim(),
+    email: pEmail.value.trim(),
+    roll: pRoll.value.trim(),
+    branch: pBranch.value.trim(),
+    college: pCollege.value.trim(),
+    extra: pExtra.value.trim()
+  };
 
   return new Promise((resolve) => {
     chrome.storage.local.set(
@@ -94,103 +182,223 @@ function saveSettings() {
         apiKey: apiKeyEl.value.trim(),
         model: cleanModel,
         customUrl: customUrlEl.value.trim(),
-        context: contextEl.value.trim()
+        profile: profileObj,
+        context: buildContextString()
       },
-      resolve
+      () => {
+        updateEngineUI(false);
+        resolve();
+      }
     );
   });
 }
 
-saveBtn.addEventListener("click", async () => {
-  await saveSettings();
-  setStatus("Settings saved!", "success");
+saveEngineBtn.addEventListener("click", async () => {
+  await saveAllSettings();
+  setStatus("Engine settings saved.", "success");
+  switchTab("solve");
 });
 
-async function getActiveFormTab() {
+saveProfileBtn.addEventListener("click", async () => {
+  await saveAllSettings();
+  setStatus("Profile saved.", "success");
+  switchTab("solve");
+});
+
+// Load saved state
+chrome.storage.local.get(
+  ["provider", "apiKey", "model", "customUrl", "profile", "context", "theme"],
+  (data) => {
+    applyTheme(data.theme || "dark");
+    const prov = PROVIDER_META[data.provider] ? data.provider : "free_cloud";
+    providerEl.value = prov;
+    if (data.apiKey) apiKeyEl.value = data.apiKey;
+    modelEl.value = data.model || PROVIDER_META[prov].model;
+    if (data.customUrl) customUrlEl.value = data.customUrl;
+
+    if (data.profile) {
+      pName.value = data.profile.name || "";
+      pPhone.value = data.profile.phone || "";
+      pEmail.value = data.profile.email || "";
+      pRoll.value = data.profile.roll || "";
+      pBranch.value = data.profile.branch || "";
+      pCollege.value = data.profile.college || "";
+      pExtra.value = data.profile.extra || "";
+    } else if (data.context) {
+      pExtra.value = data.context;
+    }
+
+    updateEngineUI(false);
+  }
+);
+
+async function getActiveWebTab() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab || !tab.url || !tab.url.includes("docs.google.com/forms")) {
-    setStatus("Open a Google Form tab first!", "error");
+  if (!tab || !tab.url) {
+    setStatus("No active tab found.", "error");
+    return null;
+  }
+  const blocked = ["chrome://", "chrome-extension://", "edge://", "about:", "https://chromewebstore.google.com"];
+  if (blocked.some((prefix) => tab.url.startsWith(prefix))) {
+    setStatus("Open a real website with a form first.", "error");
     return null;
   }
   return tab;
 }
 
-async function runContentAction(tabId, action) {
+async function runAcrossFrames(tabId, action, providerOverride = null) {
   await chrome.scripting.executeScript({
-    target: { tabId },
+    target: { tabId, allFrames: true },
     files: ["content.js"]
   });
 
-  const results = await chrome.scripting.executeScript({
-    target: { tabId },
-    func: (act) => window.__quickFormRun(act),
-    args: [action]
+  const scans = await chrome.scripting.executeScript({
+    target: { tabId, allFrames: true },
+    func: () => (window.__ashFireScan ? window.__ashFireScan() : { count: 0 })
   });
 
-  return results?.[0]?.result;
+  const activeFrames = scans
+    .filter((r) => r?.result?.count > 0)
+    .sort((a, b) => b.result.count - a.result.count);
+
+  if (activeFrames.length === 0) {
+    return { ok: false, error: "No fillable form fields found on this page." };
+  }
+
+  if (action === "copy") {
+    const blocks = [];
+    let totalCount = 0;
+    for (const frame of activeFrames) {
+      const resArr = await chrome.scripting.executeScript({
+        target: { tabId, frameIds: [frame.frameId] },
+        func: () => window.__ashFireRun("copy")
+      });
+      const res = resArr?.[0]?.result;
+      if (res?.ok && res.text) {
+        blocks.push(res.text);
+        totalCount += res.count || 0;
+      }
+    }
+    return { ok: true, count: totalCount, text: blocks.join("\n\n---\n\n") };
+  }
+
+  let totalFilled = 0;
+  let totalQuestions = 0;
+  let usedModel = "";
+  let lastError = "";
+
+  for (const frame of activeFrames) {
+    const resArr = await chrome.scripting.executeScript({
+      target: { tabId, frameIds: [frame.frameId] },
+      func: (override) => window.__ashFireRun("solve", override),
+      args: [providerOverride]
+    });
+    const res = resArr?.[0]?.result;
+    if (res?.ok) {
+      totalFilled += res.filled || 0;
+      totalQuestions += res.total || 0;
+      if (res.usedModel) usedModel = res.usedModel;
+    } else if (res?.error) {
+      lastError = res.error;
+    }
+  }
+
+  if (totalQuestions > 0) {
+    return { ok: true, filled: totalFilled, total: totalQuestions, usedModel };
+  }
+  return { ok: false, error: lastError || "Failed to solve form." };
+}
+
+function setBusy(busy) {
+  solveBtn.disabled = busy;
+  copyBtn.disabled = busy;
+  quickFillBtn.disabled = busy;
 }
 
 copyBtn.addEventListener("click", async () => {
   try {
-    const tab = await getActiveFormTab();
+    const tab = await getActiveWebTab();
     if (!tab) return;
 
-    copyBtn.disabled = true;
-    setStatus("Scraping questions...", "loading");
+    setBusy(true);
+    setStatus("Scanning page & iframes...", "loading");
 
-    const res = await runContentAction(tab.id, "copy");
+    const res = await runAcrossFrames(tab.id, "copy");
     if (res?.ok && res.text) {
       await navigator.clipboard.writeText(res.text);
-      setStatus(`Copied ${res.count} question(s) to clipboard!`, "success");
+      setStatus(`Copied ${res.count} field(s) to clipboard.`, "success");
     } else {
-      setStatus(res?.error || "No questions found.", "error");
+      setStatus(res?.error || "No fields found.", "error");
     }
   } catch (err) {
     setStatus("Copy error: " + err.message, "error");
   } finally {
-    copyBtn.disabled = false;
+    setBusy(false);
   }
 });
 
-solveBtn.addEventListener("click", async () => {
-  await saveSettings();
-  const prov = providerEl.value;
-  const isWeb = WEB_PROVIDERS.has(prov);
-
-  if (!isWeb && !apiKeyEl.value.trim()) {
-    setStatus("Enter your API key first (or switch to Free Web Bridge)!", "error");
-    return;
-  }
-  if (prov === "custom" && !customUrlEl.value.trim()) {
-    setStatus("Enter your Custom API Endpoint URL!", "error");
+quickFillBtn.addEventListener("click", async () => {
+  await saveAllSettings();
+  if (!buildContextString().trim()) {
+    setStatus("Add your details in the PROFILE tab first.", "error");
+    switchTab("profile");
     return;
   }
 
   try {
-    const tab = await getActiveFormTab();
+    const tab = await getActiveWebTab();
     if (!tab) return;
 
-    solveBtn.disabled = true;
-    copyBtn.disabled = true;
+    setBusy(true);
+    setStatus("Autofilling personal fields...", "loading");
 
-    if (isWeb) {
-      const label = prov === "chatgpt_web" ? "ChatGPT Web" : "Gemini Web";
-      setStatus(`Sending questions to ${label} tab... (keep popup open or wait ~10s)`, "loading");
-    } else {
-      setStatus(`Asking ${prov.toUpperCase()} (${modelEl.value})...`, "loading");
-    }
-
-    const res = await runContentAction(tab.id, "solve");
+    const res = await runAcrossFrames(tab.id, "solve", "offline_profile");
     if (res?.ok) {
-      const usedTag = res.usedModel ? ` via ${res.usedModel}` : "";
-      setStatus(`Done! Filled ${res.filled}/${res.total}${usedTag}.`, "success");
+      setStatus(`Autofilled ${res.filled}/${res.total} fields.`, "success");
+    } else {
+      setStatus(res?.error || "No matching profile fields found.", "error");
+    }
+  } catch (err) {
+    setStatus("Error: " + err.message, "error");
+  } finally {
+    setBusy(false);
+  }
+});
+
+solveBtn.addEventListener("click", async () => {
+  await saveAllSettings();
+  const prov = providerEl.value;
+  const isNoKey = NO_KEY_PROVIDERS.has(prov);
+
+  if (!isNoKey && !apiKeyEl.value.trim()) {
+    setStatus("Enter an API key in ENGINE tab (or use Free AI).", "error");
+    switchTab("engine");
+    return;
+  }
+  if (prov === "custom" && !customUrlEl.value.trim()) {
+    setStatus("Enter Custom Endpoint URL in ENGINE tab.", "error");
+    switchTab("engine");
+    return;
+  }
+
+  try {
+    const tab = await getActiveWebTab();
+    if (!tab) return;
+
+    setBusy(true);
+    const label = PROVIDER_META[prov]?.label || prov.toUpperCase();
+    setStatus(`Solving via ${label}...`, "loading");
+
+    const res = await runAcrossFrames(tab.id, "solve");
+    if (res?.ok) {
+      const usedTag = res.usedModel ? ` [${res.usedModel}]` : "";
+      setStatus(`Filled ${res.filled}/${res.total} fields${usedTag}.`, "success");
     } else {
       setStatus(res?.error || "Failed to solve form.", "error");
     }
   } catch (err) {
     setStatus("Error: " + err.message, "error");
   } finally {
-    solveBtn.disabled = false;
-    copyBtn.disabled = false;
+    setBusy(false);
   }
 });
